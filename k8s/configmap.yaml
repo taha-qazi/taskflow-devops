@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: taskflow-config
+  namespace: taskflow
+data:
+  POSTGRES_DB: taskflowdb
+  POSTGRES_USER: taskflow
+  # "db" is the database Service name — Kubernetes DNS resolves it in-cluster
+  DATABASE_HOST: db
