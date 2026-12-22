@@ -75,10 +75,17 @@ class TestTaskFlowUI(unittest.TestCase):
         self.driver.find_element(By.ID, "task-title").send_keys(UNIQUE + " complete")
         self.driver.find_element(By.ID, "add-btn").click()
         self.wait.until(EC.text_to_be_present_in_element((By.ID, "task-list"), UNIQUE))
-        for item in self.driver.find_elements(By.CSS_SELECTOR, "#task-list li"):
-            if UNIQUE + " complete" in item.text:
-                item.find_element(By.CLASS_NAME, "toggle-btn").click()
-                break
+        # Click via JS, re-querying the DOM (list re-renders, elements go stale)
+        self.wait.until(lambda d: d.execute_script("""
+            const items = document.querySelectorAll('#task-list li');
+            for (const li of items) {
+              if (li.textContent.includes(arguments[0])) {
+                li.querySelector('.toggle-btn').click();
+                return true;
+              }
+            }
+            return false;
+        """, UNIQUE + " complete"))
         # Re-query the DOM each poll (the list re-renders after toggling)
         self.wait.until(lambda d: d.execute_script(
             "return document.querySelectorAll('#task-list li.completed').length") > 0)
