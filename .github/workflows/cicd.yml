@@ -1,0 +1,174 @@
+name: CI/CD Pipeline
+
+# Task B2: runs automatically on every push and pull request to main
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/taskflow
+
+jobs:
+  # ---------- Stage 1 + 2: Build and automated tests ----------
+  build-and-test:
+    name: "1-2. Build & Test"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Build check (backend compiles, frontend JS is valid)
+        run: |
+          python -m py_compile backend/app.py backend/db.py
+          node --check frontend/app.js
+
+      - name: Run automated API tests
+        run: python -m unittest discover -s backend/tests -v
+
+  # ---------- Stage 3: Docker image build and push to registry ----------
+  docker-build-push:
+    name: "3. Docker Build & Push"
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build all three images
+        run: |
+          docker build -t $IMAGE_PREFIX-frontend:latest ./frontend
+          docker build -t $IMAGE_PREFIX-backend:latest  ./backend
+          docker build -t $IMAGE_PREFIX-db:latest       ./database
+
+      - name: Push images to registry (main branch only)
+        if: github.event_name == 'push'
+        run: |
+          docker push $IMAGE_PREFIX-frontend:latest
+          docker push $IMAGE_PREFIX-backend:latest
+          docker push $IMAGE_PREFIX-db:latest
+
+      # Optional Docker Hub push: add DOCKERHUB_USERNAME + DOCKERHUB_TOKEN
+      # repository secrets and this step activates automatically.
+      - name: Push images to Docker Hub (if secrets are configured)
+        if: github.event_name == 'push'
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$DOCKERHUB_USERNAME" ]; then
+            echo "Docker Hub secrets not set - skipping Docker Hub push."
+            exit 0
+          fi
+          echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+          for svc in frontend backend db; do
+            docker tag  $IMAGE_PREFIX-$svc:latest docker.io/$DOCKERHUB_USERNAME/taskflow-$svc:latest
+            docker push docker.io/$DOCKERHUB_USERNAME/taskflow-$svc:latest
+          done
+
+  # ---------- Stage 4: Deployment to Kubernetes ----------
+  deploy-kubernetes:
+    name: "4. Deploy to Kubernetes"
+    needs: docker-build-push
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create a local Kubernetes cluster (kind)
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: taskflow
+
+      - name: Build images and load them into the cluster
+        run: |
+          for svc in frontend backend db; do
+            docker build -t taskflow-$svc:ci ./$([ $svc = db ] && echo database || echo $svc)
+            kind load docker-image taskflow-$svc:ci --name taskflow
+          done
+
+      - name: Apply Kubernetes manifests
+        run: |
+          kubectl apply -f k8s/namespace.yaml
+          kubectl apply -f k8s/
+          kubectl -n taskflow set image deployment/frontend frontend=taskflow-frontend:ci
+          kubectl -n taskflow set image deployment/backend  backend=taskflow-backend:ci
+          kubectl -n taskflow set image deployment/db       db=taskflow-db:ci
+          for d in frontend backend db; do
+            kubectl -n taskflow patch deployment $d --type=json \
+              -p='[{"op":"replace","path":"/spec/template/spec/containers/0/imagePullPolicy","value":"Never"}]'
+          done
+
+      - name: Wait for rollout and show pods / services
+        run: |
+          kubectl -n taskflow rollout status deployment/db       --timeout=180s
+          kubectl -n taskflow rollout status deployment/backend  --timeout=180s
+          kubectl -n taskflow rollout status deployment/frontend --timeout=180s
+          kubectl -n taskflow get pods
+          kubectl -n taskflow get svc
+
+      - name: Verify frontend -> backend -> database connectivity
+        run: |
+          kubectl -n taskflow port-forward svc/frontend 8080:80 &
+          sleep 5
+          curl -sf http://localhost:8080/ | grep -i TaskFlow
+          curl -sf http://localhost:8080/api/health
+          echo
+          echo "Deployment verified: frontend, backend and database are connected."
+
+  # ---------- Selenium UI tests against the Compose stack ----------
+  selenium-tests:
+    name: "5. Selenium Tests"
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start the full stack with Docker Compose
+        run: |
+          docker compose up -d --build
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:8080/api/health && break || sleep 3
+          done
+          docker compose ps
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Selenium
+        run: pip install -r selenium-tests/requirements.txt
+
+      - name: Run Selenium test cases
+        env:
+          BASE_URL: http://localhost:8080
+        run: python -m unittest discover -s selenium-tests -v
+
+      - name: Upload Selenium screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selenium-screenshots
+          path: selenium-tests/screenshots/
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
