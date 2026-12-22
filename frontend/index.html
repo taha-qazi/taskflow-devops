@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TaskFlow — Student Task Manager</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1 id="app-title">TaskFlow</h1>
+    <p class="subtitle">Student Task Manager — cloud-native DevOps project</p>
+    <p id="api-status" class="api-status">Checking backend connection…</p>
+  </header>
+
+  <main>
+    <section class="stats">
+      <div class="stat"><span id="stat-total">0</span><label>Total</label></div>
+      <div class="stat"><span id="stat-pending">0</span><label>Pending</label></div>
+      <div class="stat"><span id="stat-completed">0</span><label>Completed</label></div>
+    </section>
+
+    <section class="card">
+      <h2>Add a task</h2>
+      <form id="task-form" novalidate>
+        <input id="task-title" type="text" placeholder="Task title (required)">
+        <input id="course" type="text" placeholder="Course, e.g. CSC418 DevOps">
+        <select id="priority">
+          <option>Low</option>
+          <option selected>Medium</option>
+          <option>High</option>
+        </select>
+        <input id="due-date" type="date">
+        <button id="add-btn" type="submit">Add Task</button>
+      </form>
+      <p id="message" class="message"></p>
+    </section>
+
+    <section class="card">
+      <div class="toolbar">
+        <input id="search" type="text" placeholder="Search tasks…">
+        <select id="status-filter">
+          <option value="all">All</option>
+          <option value="pending">Pending</option>
+          <option value="completed">Completed</option>
+        </select>
+      </div>
+      <ul id="task-list"></ul>
+      <p id="empty-note" class="empty" hidden>No tasks found.</p>
+    </section>
+  </main>
+
+  <footer>FA23-BSE-181 · Frontend (Nginx) → Backend API (Flask) → PostgreSQL</footer>
+  <script src="app.js"></script>
+</body>
+</html>
