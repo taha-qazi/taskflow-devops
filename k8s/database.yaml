@@ -26,7 +26,7 @@ spec:
     spec:
       containers:
         - name: db
-          image: ghcr.io/taha-qazi/taskflow-devops-db:latest
+          image: ghcr.io/taha-qazi/taskflow-devops:db
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5432
