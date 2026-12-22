@@ -9,7 +9,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/taskflow
+  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/taskflow-devops
 
 jobs:
   # ---------- Stage 1 + 2: Build and automated tests ----------
@@ -88,7 +88,7 @@ jobs:
   # ---------- Stage 4: Deployment to Kubernetes ----------
   deploy-kubernetes:
     name: "4. Deploy to Kubernetes"
-    needs: docker-build-push
+    needs: build-and-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
