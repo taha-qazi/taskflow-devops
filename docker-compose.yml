@@ -1,0 +1,58 @@
+# TaskFlow — 3-tier stack: frontend + backend + database
+# Run:  docker compose up -d --build     App: http://localhost:8080
+services:
+  frontend:
+    build: ./frontend
+    image: taskflow-frontend:latest
+    container_name: taskflow-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - taskflow-net
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    image: taskflow-backend:latest
+    container_name: taskflow-backend
+    environment:
+      DATABASE_URL: postgresql://taskflow:taskflow123@db:5432/taskflowdb
+    ports:
+      - "5000:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - taskflow-net
+    restart: unless-stopped
+
+  db:
+    build: ./database
+    image: taskflow-db:latest
+    container_name: taskflow-db
+    environment:
+      POSTGRES_USER: taskflow
+      POSTGRES_PASSWORD: taskflow123
+      POSTGRES_DB: taskflowdb
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data   # data survives container removal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taskflow -d taskflowdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - taskflow-net
+    restart: unless-stopped
+
+networks:
+  taskflow-net:          # one common network; services reach each other by name
+    driver: bridge
+
+volumes:
+  db-data:               # named volume = persisted database data
