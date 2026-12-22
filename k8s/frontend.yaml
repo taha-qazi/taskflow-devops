@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: ghcr.io/taha-qazi/taskflow-frontend:latest
+          image: ghcr.io/taha-qazi/taskflow-devops-frontend:latest
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
