@@ -54,7 +54,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # One image repository, three tags (frontend/backend/db)       
         - name: Build all three images
         run: |
           docker build -t $IMAGE_PREFIX:frontend ./frontend
