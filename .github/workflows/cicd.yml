@@ -54,18 +54,19 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build all three images
+      # One image repository, three tags (frontend/backend/db)       
+        - name: Build all three images
         run: |
-          docker build -t $IMAGE_PREFIX-frontend:latest ./frontend
-          docker build -t $IMAGE_PREFIX-backend:latest  ./backend
-          docker build -t $IMAGE_PREFIX-db:latest       ./database
+          docker build -t $IMAGE_PREFIX:frontend ./frontend
+          docker build -t $IMAGE_PREFIX:backend  ./backend
+          docker build -t $IMAGE_PREFIX:db       ./database
 
       - name: Push images to registry (main branch only)
         if: github.event_name == 'push'
         run: |
-          docker push $IMAGE_PREFIX-frontend:latest
-          docker push $IMAGE_PREFIX-backend:latest
-          docker push $IMAGE_PREFIX-db:latest
+          docker push $IMAGE_PREFIX:frontend
+          docker push $IMAGE_PREFIX:backend
+          docker push $IMAGE_PREFIX:db
 
       # Optional Docker Hub push: add DOCKERHUB_USERNAME + DOCKERHUB_TOKEN
       # repository secrets and this step activates automatically.
@@ -81,8 +82,8 @@ jobs:
           fi
           echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
           for svc in frontend backend db; do
-            docker tag  $IMAGE_PREFIX-$svc:latest docker.io/$DOCKERHUB_USERNAME/taskflow-$svc:latest
-            docker push docker.io/$DOCKERHUB_USERNAME/taskflow-$svc:latest
+            docker tag  $IMAGE_PREFIX:$svc docker.io/$DOCKERHUB_USERNAME/taskflow-devops:$svc
+            docker push docker.io/$DOCKERHUB_USERNAME/taskflow-devops:$svc
           done
 
   # ---------- Stage 4: Deployment to Kubernetes ----------
